@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de Acceso — Noche de Danza</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<style>
+:root{--bg:#0D0D0D;--surface:#161616;--surface2:#1F1F1F;--border:#2A2A2A;--text:#F0F0F0;--muted:#666;--accent:#C9A84C;--green:#22C55E;--red:#EF4444;--yellow:#F59E0B;--blue:#60A5FA}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column}
+header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.header-brand{font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.15em;color:var(--accent);text-transform:uppercase}
+.header-stats{display:flex;gap:20px}
+.hstat{text-align:right}
+.hstat-num{font-family:'Space Mono',monospace;font-size:18px;font-weight:700}
+.hstat-num.green{color:var(--green)}.hstat-num.gold{color:var(--accent)}
+.hstat-label{font-size:10px;color:var(--muted);letter-spacing:.08em;margin-top:1px}
+main{flex:1;display:grid;grid-template-columns:1fr 340px;gap:0}
+
+/* SCANNER */
+.scanner-panel{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;border-right:1px solid var(--border)}
+.cam-wrap{width:100%;max-width:440px;aspect-ratio:1;border-radius:20px;overflow:hidden;position:relative;background:#000;border:1px solid var(--border)}
+video{width:100%;height:100%;object-fit:cover;display:block}
+.cam-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.scan-frame{width:56%;height:56%;border:2px solid var(--accent);border-radius:12px;position:relative;transition:border-color .3s}
+.scan-frame::before,.scan-frame::after,.corner-br,.corner-bl{content:'';position:absolute;width:20px;height:20px;border-color:var(--accent);border-style:solid}
+.scan-frame::before{top:-2px;left:-2px;border-width:3px 0 0 3px;border-radius:4px 0 0 0}
+.scan-frame::after{top:-2px;right:-2px;border-width:3px 3px 0 0;border-radius:0 4px 0 0}
+.corner-br{bottom:-2px;right:-2px;border-width:0 3px 3px 0;border-radius:0 0 4px 0}
+.corner-bl{bottom:-2px;left:-2px;border-width:0 0 3px 3px;border-radius:0 0 0 4px}
+.scan-line{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:scan 2s ease-in-out infinite;top:0}
+@keyframes scan{0%{top:0;opacity:1}50%{opacity:.7}100%{top:calc(100% - 2px);opacity:1}}
+.scan-frame.state-ok{border-color:var(--green)}.scan-frame.state-ok::before,.scan-frame.state-ok::after,.scan-frame.state-ok .corner-br,.scan-frame.state-ok .corner-bl{border-color:var(--green)}
+.scan-frame.state-err{border-color:var(--red)}.scan-frame.state-err::before,.scan-frame.state-err::after,.scan-frame.state-err .corner-br,.scan-frame.state-err .corner-bl{border-color:var(--red)}
+.scan-frame.state-warn{border-color:var(--yellow)}.scan-frame.state-warn::before,.scan-frame.state-warn::after,.scan-frame.state-warn .corner-br,.scan-frame.state-warn .corner-bl{border-color:var(--yellow)}
+.scan-frame.state-info{border-color:var(--blue)}.scan-frame.state-info::before,.scan-frame.state-info::after,.scan-frame.state-info .corner-br,.scan-frame.state-info .corner-bl{border-color:var(--blue)}
+.cam-placeholder{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:14px}
+.scanner-ctrl{margin-top:20px;width:100%;max-width:440px}
+.cam-btn{width:100%;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;cursor:pointer;transition:all .15s}
+.cam-btn.active{background:var(--accent);color:#000;border-color:var(--accent)}
+.cam-btn:hover{opacity:.85}
+.result-banner{margin-top:16px;width:100%;max-width:440px;padding:18px 20px;border-radius:12px;background:var(--surface2);border:1px solid var(--border);text-align:center;transition:all .3s}
+.result-banner.state-ok{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.3)}
+.result-banner.state-err{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.3)}
+.result-banner.state-warn{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.3)}
+.result-banner.state-info{background:rgba(96,165,250,.1);border-color:rgba(96,165,250,.3)}
+.result-icon{font-size:28px;line-height:1;margin-bottom:6px}
+.result-title{font-size:16px;font-weight:500;margin-bottom:4px}
+.result-title.state-ok{color:var(--green)}.result-title.state-err{color:var(--red)}.result-title.state-warn{color:var(--yellow)}.result-title.state-info{color:var(--blue)}
+.result-sub{font-size:13px;color:var(--muted);line-height:1.6}
+
+/* DECISION PANEL — aparece cuando la familia llega separada */
+.decision-panel{
+  margin-top:16px;width:100%;max-width:440px;
+  background:var(--surface2);border:1px solid rgba(96,165,250,.35);
+  border-radius:12px;padding:20px;
+  display:none;
+}
+.decision-panel.visible{display:block}
+.decision-title{font-size:13px;font-weight:500;color:var(--blue);margin-bottom:4px}
+.decision-sub{font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.5}
+.decision-entradas{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.dec-label{font-size:13px;color:var(--text);flex:1}
+.dec-counter{display:flex;align-items:center;gap:0;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.dec-btn{width:36px;height:36px;border:none;background:transparent;color:var(--muted);font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s,color .15s}
+.dec-btn:hover{background:var(--surface);color:var(--text)}
+.dec-val{width:40px;text-align:center;font-family:'Space Mono',monospace;font-size:16px;color:var(--text)}
+.dec-confirm{width:100%;padding:12px;background:var(--green);color:#000;border:none;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;cursor:pointer;transition:opacity .15s}
+.dec-confirm:hover{opacity:.88}
+.dec-confirm:disabled{opacity:.4;cursor:not-allowed}
+.quedan-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.3);
+  border-radius:6px;padding:4px 10px;font-size:11px;color:var(--yellow);
+  margin-bottom:12px;font-family:'Space Mono',monospace;letter-spacing:.05em;
+}
+
+/* LOG */
+.log-panel{display:flex;flex-direction:column;overflow:hidden}
+.log-header{padding:16px 20px;border-bottom:1px solid var(--border);font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;display:flex;align-items:center;justify-content:space-between}
+.log-list{flex:1;overflow-y:auto;padding:12px}
+.log-list::-webkit-scrollbar{width:4px}
+.log-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.log-item{padding:12px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--border);margin-bottom:8px;animation:slideIn .2s ease both}
+@keyframes slideIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:translateX(0)}}
+.log-item-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.log-nombre{font-size:13px;font-weight:500}
+.log-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;letter-spacing:.06em;text-transform:uppercase}
+.log-badge.ok{background:rgba(34,197,94,.15);color:var(--green)}
+.log-badge.err{background:rgba(239,68,68,.15);color:var(--red)}
+.log-badge.warn{background:rgba(245,158,11,.15);color:var(--yellow)}
+.log-badge.parcial{background:rgba(96,165,250,.15);color:var(--blue)}
+.log-detail{font-size:11px;color:var(--muted);line-height:1.5}
+.log-hora{font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);margin-top:4px}
+.log-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:200px;color:var(--muted);font-size:13px;gap:8px;text-align:center}
+.manual-wrap{padding:12px 20px;border-top:1px solid var(--border)}
+.manual-label{font-size:10px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+.manual-form{display:flex;gap:8px}
+.manual-input{flex:1;padding:10px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none}
+.manual-input:focus{border-color:var(--accent)}
+.manual-btn{padding:10px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;white-space:nowrap;transition:all .15s}
+.manual-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* progress bar entradas */
+.progress-mini{height:4px;background:rgba(255,255,255,.1);border-radius:99px;margin-top:8px;overflow:hidden}
+.progress-fill{height:100%;border-radius:99px;transition:width .4s ease}
+.progress-fill.full{background:var(--red)}.progress-fill.mid{background:var(--yellow)}.progress-fill.low{background:var(--green)}
+
+@media(max-width:700px){main{grid-template-columns:1fr;grid-template-rows:auto 320px}.scanner-panel{padding:20px;border-right:none;border-bottom:1px solid var(--border)}.cam-wrap{max-width:300px}.log-panel{height:320px}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-brand">⬡ Control de acceso — Noche de Danza</div>
+  <div class="header-stats">
+    <div class="hstat"><div class="hstat-num green" id="st-validadas">0</div><div class="hstat-label">Personas dentro</div></div>
+    <div class="hstat"><div class="hstat-num gold" id="st-reservadas">—</div><div class="hstat-label">Entradas totales</div></div>
+  </div>
+</header>
+
+<main>
+  <div class="scanner-panel">
+    <div class="cam-wrap" id="cam-wrap">
+      <div class="cam-placeholder" id="cam-placeholder">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".3"><rect x="2" y="7" width="5" height="5" rx="1"/><rect x="17" y="7" width="5" height="5" rx="1"/><rect x="2" y="17" width="5" height="5" rx="1"/><path d="M7 9.5H9.5M9.5 9.5V7M7 14h1m1 0h1M9.5 14v2M14 7v2.5M14 14h2.5M16.5 14v2.5M14 9.5h2.5"/></svg>
+        <span>Pulsa para activar la cámara</span>
+      </div>
+      <video id="video" style="display:none" autoplay playsinline muted></video>
+      <div class="cam-overlay" id="cam-overlay" style="display:none">
+        <div class="scan-frame" id="scan-frame">
+          <div class="corner-br"></div><div class="corner-bl"></div>
+          <div class="scan-line"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="scanner-ctrl">
+      <button class="cam-btn" id="cam-btn" onclick="toggleCam()">Activar cámara</button>
+    </div>
+
+    <div class="result-banner" id="result-banner">
+      <div class="result-icon">📷</div>
+      <div class="result-title" id="result-title" style="color:var(--muted)">Esperando escaneo</div>
+      <div class="result-sub" id="result-sub">Apunta la cámara al código QR de la entrada</div>
+    </div>
+
+    <!-- Panel de decisión para familias que llegan separadas -->
+    <div class="decision-panel" id="decision-panel">
+      <div class="decision-title">🚶 ¿Cuántos entran ahora?</div>
+      <div class="decision-sub" id="dec-sub"></div>
+      <div class="quedan-badge" id="dec-quedan"></div>
+      <div class="decision-entradas">
+        <span class="dec-label">Personas que entran ahora</span>
+        <div class="dec-counter">
+          <button class="dec-btn" onclick="decCambiar(-1)">−</button>
+          <div class="dec-val" id="dec-cnt">1</div>
+          <button class="dec-btn" onclick="decCambiar(1)">+</button>
+        </div>
+      </div>
+      <button class="dec-confirm" id="dec-confirm" onclick="confirmarEntrada()">Confirmar entrada</button>
+    </div>
+  </div>
+
+  <div class="log-panel">
+    <div class="log-header">
+      <span>Registro de accesos</span>
+      <span id="log-count">0 accesos</span>
+    </div>
+    <div class="log-list" id="log-list">
+      <div class="log-empty">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".3"><path d="M9 12h6m-3-3v6M3 12a9 9 0 1018 0A9 9 0 003 12z"/></svg>
+        Sin actividad aún
+      </div>
+    </div>
+    <div class="manual-wrap">
+      <div class="manual-label">Búsqueda manual por ID</div>
+      <div class="manual-form">
+        <input class="manual-input" id="manual-inp" placeholder="ENT-XXXX..." onkeydown="if(event.key==='Enter')buscarManual()">
+        <button class="manual-btn" onclick="buscarManual()">Buscar</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+let stream=null, scanInt=null, camActive=false;
+let reservas=[], log=[], totalDentro=0;
+let cooldown=false;
+let reservaActual=null, decCantidad=1;
+
+async function cargar(){
+  try{const r=await window.storage.get('reservas_data',true);if(r)reservas=JSON.parse(r.value)}catch(e){}
+  actualizarHeader();
+}
+
+function actualizarHeader(){
+  const total=reservas.reduce((s,r)=>s+r.cantidad,0);
+  document.getElementById('st-reservadas').textContent=total;
+  document.getElementById('st-validadas').textContent=totalDentro;
+}
+
+async function toggleCam(){
+  if(camActive){pararCam();return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    const v=document.getElementById('video'); v.srcObject=stream; v.style.display='block';
+    document.getElementById('cam-placeholder').style.display='none';
+    document.getElementById('cam-overlay').style.display='flex';
+    camActive=true;
+    document.getElementById('cam-btn').textContent='Detener cámara';
+    document.getElementById('cam-btn').classList.add('active');
+    setResult('idle','📷','Escaneando…','Apunta al código QR de la entrada');
+    scanInt=setInterval(scanFrame,350);
+  }catch(e){setResult('err','🚫','Sin acceso a cámara','Permite el acceso en el navegador')}
+}
+
+function pararCam(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  clearInterval(scanInt); camActive=false;
+  document.getElementById('video').style.display='none';
+  document.getElementById('cam-overlay').style.display='none';
+  document.getElementById('cam-placeholder').style.display='flex';
+  document.getElementById('cam-btn').textContent='Activar cámara';
+  document.getElementById('cam-btn').classList.remove('active');
+  setResult('idle','📷','Cámara desactivada','Pulsa el botón para activarla');
+  cerrarDecision();
+}
+
+function scanFrame(){
+  if(cooldown)return;
+  const v=document.getElementById('video');
+  if(v.readyState!==v.HAVE_ENOUGH_DATA)return;
+  const c=document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight;
+  c.getContext('2d').drawImage(v,0,0);
+  const img=c.getContext('2d').getImageData(0,0,c.width,c.height);
+  const code=jsQR(img.data,img.width,img.height);
+  if(code){cooldown=true; procesarQR(code.data);}
+}
+
+async function procesarQR(raw){
+  await cargar();
+  let data;
+  try{data=JSON.parse(raw)}catch(e){
+    setFrame('err'); setResult('err','❌','QR no válido','Código no reconocido');
+    addLog({tipo:'err',titulo:'QR inválido',detalle:'Formato desconocido'});
+    setTimeout(()=>cooldown=false,2500); return;
+  }
+  const r=reservas.find(x=>x.id===data.id);
+  if(!r){
+    setFrame('err'); setResult('err','❌','Reserva no encontrada',`ID: ${data.id}`);
+    addLog({tipo:'err',titulo:'No encontrada',detalle:'ID: '+data.id});
+    setTimeout(()=>cooldown=false,2500); return;
+  }
+
+  const usadas=r.usadas||0;
+  const quedan=r.cantidad-usadas;
+
+  if(quedan<=0){
+    setFrame('err');
+    setResult('err','🚫','Entradas agotadas',`${r.nombre} · Alumno: ${r.alumno}\nTodas las entradas (${r.cantidad}) ya fueron usadas`);
+    addLog({tipo:'err',titulo:r.nombre,detalle:`Alumno: ${r.alumno} — Todas las entradas ya usadas`});
+    setTimeout(()=>cooldown=false,3000); return;
+  }
+
+  if(quedan===r.cantidad){
+    // Primera vez que llegan — si hay más de 1 entrada, preguntar cuántos entran
+    if(r.cantidad===1){
+      // Solo 1 entrada: pasar directamente
+      await registrarEntrada(r,1,'ok');
+      setTimeout(()=>cooldown=false,3000);
+    } else {
+      // Múltiples entradas: preguntar
+      setFrame('info');
+      setResult('info','👥',`Hola, ${r.nombre.split(' ')[0]}!`,`Reserva de ${r.cantidad} entradas para ver a ${r.alumno}.\n¿Cuántas personas entran ahora?`);
+      abrirDecision(r);
+    }
+  } else {
+    // Ya entraron algunos — siempre mostrar panel de decisión
+    setFrame('warn');
+    setResult('warn','⚠️','Entrada parcial ya usada',`${r.nombre} · ${usadas} de ${r.cantidad} ya han entrado.\n¿Cuántos más entran ahora?`);
+    abrirDecision(r);
+  }
+}
+
+function abrirDecision(r){
+  reservaActual=r;
+  const quedan=r.cantidad-(r.usadas||0);
+  decCantidad=Math.min(1,quedan);
+  document.getElementById('dec-cnt').textContent=decCantidad;
+  document.getElementById('dec-sub').textContent=`${r.nombre} · Alumno: ${r.alumno}`;
+  document.getElementById('dec-quedan').textContent=`${quedan} entrada${quedan!==1?'s':''} sin usar de ${r.cantidad}`;
+  document.getElementById('dec-confirm').disabled=false;
+  document.getElementById('decision-panel').classList.add('visible');
+}
+
+function cerrarDecision(){
+  document.getElementById('decision-panel').classList.remove('visible');
+  reservaActual=null; decCantidad=1;
+  document.getElementById('dec-cnt').textContent=1;
+}
+
+function decCambiar(d){
+  if(!reservaActual)return;
+  const quedan=reservaActual.cantidad-(reservaActual.usadas||0);
+  decCantidad=Math.max(1,Math.min(quedan,decCantidad+d));
+  document.getElementById('dec-cnt').textContent=decCantidad;
+}
+
+async function confirmarEntrada(){
+  if(!reservaActual)return;
+  document.getElementById('dec-confirm').disabled=true;
+  const quedan=reservaActual.cantidad-(reservaActual.usadas||0);
+  const tipo=decCantidad<quedan?'parcial':'ok';
+  await registrarEntrada(reservaActual,decCantidad,tipo);
+  cerrarDecision();
+  setTimeout(()=>cooldown=false,2500);
+}
+
+async function registrarEntrada(r,cuantos,tipo){
+  r.usadas=(r.usadas||0)+cuantos;
+  totalDentro+=cuantos;
+  try{await window.storage.set('reservas_data',JSON.stringify(reservas),true)}catch(e){}
+  actualizarHeader();
+
+  const quedan=r.cantidad-r.usadas;
+  if(tipo==='ok'||quedan===0){
+    setFrame('ok');
+    setResult('ok','✅',`${cuantos===1?'¡Bienvenido/a!':'¡Bienvenidos!'}`,`${r.nombre} · Alumno: ${r.alumno}\n${cuantos} persona${cuantos>1?'s':''} han entrado — todas las entradas usadas`);
+    addLog({tipo:'ok',titulo:r.nombre,detalle:`Alumno: ${r.alumno} · Entran ${cuantos} — total ${r.usadas}/${r.cantidad}`,cuantos});
+  } else {
+    setFrame('ok');
+    setResult('ok','✅',`Entrada registrada`,`${r.nombre} · ${cuantos} persona${cuantos>1?'s':''} entran ahora\nQuedan ${quedan} entrada${quedan>1?'s':''} pendientes`);
+    addLog({tipo:'parcial',titulo:r.nombre,detalle:`Alumno: ${r.alumno} · Entran ${cuantos}, quedan ${quedan} pendientes`,cuantos});
+  }
+  setTimeout(()=>setFrame('idle'),2500);
+}
+
+async function buscarManual(){
+  const val=document.getElementById('manual-inp').value.trim().toUpperCase();
+  if(!val)return;
+  await cargar();
+  const r=reservas.find(x=>x.id===val||x.id.includes(val));
+  if(!r){setResult('err','❌','No encontrada',`Sin reserva con ID: ${val}`);return}
+  const usadas=r.usadas||0, quedan=r.cantidad-usadas;
+  setResult('info','🔍','Reserva encontrada',
+    `${r.nombre} · Alumno: ${r.alumno}\n${usadas} de ${r.cantidad} entradas usadas · ${quedan} pendientes`);
+  if(quedan>0)abrirDecision(r);
+  document.getElementById('manual-inp').value='';
+}
+
+function setFrame(tipo){
+  const f=document.getElementById('scan-frame');
+  f.className='scan-frame'+(tipo!=='idle'?' state-'+tipo:'');
+}
+function setResult(tipo,icon,title,sub){
+  const b=document.getElementById('result-banner');
+  b.className='result-banner'+(tipo!=='idle'?' state-'+tipo:'');
+  document.getElementById('result-icon').textContent=icon;
+  const t=document.getElementById('result-title');
+  t.textContent=title;
+  t.className='result-title'+(tipo!=='idle'?' state-'+tipo:'');
+  document.getElementById('result-sub').textContent=sub;
+}
+
+function addLog({tipo,titulo,detalle,cuantos}){
+  const hora=new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  log.unshift({tipo,titulo,detalle,hora,cuantos:cuantos||1});
+  document.getElementById('log-count').textContent=log.length+' acceso'+(log.length!==1?'s':'');
+  document.getElementById('log-list').innerHTML=log.slice(0,60).map(l=>`
+    <div class="log-item">
+      <div class="log-item-top">
+        <span class="log-nombre">${l.titulo}</span>
+        <span class="log-badge ${l.tipo}">${l.tipo==='ok'?'COMPLETA':l.tipo==='parcial'?'+'+l.cuantos+' AHORA':l.tipo==='err'?'ERROR':'YA USADA'}</span>
+      </div>
+      <div class="log-detail">${l.detalle}</div>
+      <div class="log-hora">${l.hora}</div>
+    </div>`).join('');
+}
+
+cargar();
+setInterval(cargar,5000);
+</script>
+</body>
+</html>
